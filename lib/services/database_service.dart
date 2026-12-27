@@ -28,7 +28,7 @@ class DatabaseService {
 
     return await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async {
@@ -79,6 +79,12 @@ class DatabaseService {
     if (oldVersion < 3) {
       await db.execute('ALTER TABLE offline_sales ADD COLUMN shift_id TEXT');
     }
+    if (oldVersion < 4) {
+      // Product images + multi-tier pricing (all optional/nullable)
+      await db.execute('ALTER TABLE products_cache ADD COLUMN image_url TEXT');
+      await db.execute('ALTER TABLE products_cache ADD COLUMN wholesale_price REAL');
+      await db.execute('ALTER TABLE products_cache ADD COLUMN discounted_price REAL');
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -120,6 +126,9 @@ class DatabaseService {
         stock_quantity REAL DEFAULT 0,
         unit_label TEXT DEFAULT 'pc',
         category TEXT,
+        image_url TEXT,
+        wholesale_price REAL,
+        discounted_price REAL,
         updated_at TEXT NOT NULL
       )
     ''');
@@ -265,6 +274,9 @@ class DatabaseService {
           'stock_quantity': _parseDouble(p['stock_quantity']),
           'unit_label': p['unit_label'] ?? 'pc',
           'category': p['category'],
+          'image_url': p['image_url'],
+          'wholesale_price': p['wholesale_price'] != null ? _parseDouble(p['wholesale_price']) : null,
+          'discounted_price': p['discounted_price'] != null ? _parseDouble(p['discounted_price']) : null,
           'updated_at': now,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,

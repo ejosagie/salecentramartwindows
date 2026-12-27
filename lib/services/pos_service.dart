@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:intl/intl.dart';
 import '../models/product.dart';
 import 'api_service.dart';
 import 'database_service.dart';
+import 'product_image_cache.dart';
 
 class PosService {
   final DatabaseService _dbService = DatabaseService();
@@ -45,6 +47,9 @@ class PosService {
           stockQuantity: _parseDouble(local['stock_quantity']),
           unitLabel: local['unit_label'] ?? 'pc',
           category: local['category'],
+          imageUrl: local['image_url'],
+          wholesalePrice: local['wholesale_price'] != null ? _parseDouble(local['wholesale_price']) : null,
+          discountedPrice: local['discounted_price'] != null ? _parseDouble(local['discounted_price']) : null,
         );
       }
       return null;
@@ -88,6 +93,9 @@ class PosService {
         stockQuantity: _parseDouble(p['stock_quantity']),
         unitLabel: p['unit_label'] ?? 'pc',
         category: p['category'],
+        imageUrl: p['image_url'],
+        wholesalePrice: p['wholesale_price'] != null ? _parseDouble(p['wholesale_price']) : null,
+        discountedPrice: p['discounted_price'] != null ? _parseDouble(p['discounted_price']) : null,
       )).toList();
       return SearchResult(products: products, source: 'cache', error: products.isEmpty ? 'Network error: $e' : null);
     }
@@ -148,7 +156,21 @@ class PosService {
         if (allProducts.isNotEmpty) {
           await _dbService.cacheProducts(businessId, allProducts);
         }
+        // Drop locally-cached image files whose URLs no longer exist in
+        // the catalog (image removed or URL changed server-side).
+        final validUrls = allProducts
+            .map((p) => p['image_url']?.toString() ?? '')
+            .where((u) => u.isNotEmpty)
+            .toSet();
+        await ProductImageCache.prune(validUrls);
       }
+
+      // Prefetch catalog images to disk in the background so every product
+      // renders offline — not just ones displayed while online. Skips files
+      // already cached, so an interrupted run resumes on the next sync.
+      unawaited(ProductImageCache.prefetchAll(allProducts
+          .map((p) => p['image_url']?.toString() ?? '')
+          .where((u) => u.isNotEmpty)));
 
       // Advance the watermark to the newest server updated_at seen. Storing
       // the server's own timestamp string avoids client clock-skew issues.

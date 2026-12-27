@@ -12,6 +12,7 @@ import '../../services/receipt_service.dart';
 import '../../stores/cart_store.dart';
 import '../../utils/constants.dart';
 import '../../utils/theme.dart';
+import '../../widgets/product_thumbnail.dart';
 import 'close_shift_screen.dart';
 import 'sales_history_screen.dart';
 import 'settings_screen.dart';
@@ -442,6 +443,15 @@ class _PosScreenState extends State<PosScreen> {
 
   void _removeItem(int index) {
     setState(() => _cart.removeAt(index));
+    _revalidateVoucherIfNeeded();
+    _updateCartStore();
+  }
+
+  /// Switch a cart line's price tier (retail/wholesale/discounted). The
+  /// line's unitPrice resolves from the product's tier price and totals
+  /// recalculate automatically via _updateCartStore.
+  void _setPriceTier(int index, String priceType) {
+    setState(() => _cart[index].priceType = priceType);
     _revalidateVoucherIfNeeded();
     _updateCartStore();
   }
@@ -1075,6 +1085,7 @@ class _PosScreenState extends State<PosScreen> {
                       itemBuilder: (ctx, index) {
                         final product = _searchResults[index];
                         return ListTile(
+                          leading: ProductThumbnail(imageUrl: product.imageUrl),
                           title: Text(
                             product.name,
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
@@ -1185,6 +1196,8 @@ class _PosScreenState extends State<PosScreen> {
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                 child: Row(
                                   children: [
+                                    ProductThumbnail(imageUrl: item.product.imageUrl),
+                                    const SizedBox(width: 8),
                                     Expanded(
                                       flex: 3,
                                       child: Column(
@@ -1200,6 +1213,31 @@ class _PosScreenState extends State<PosScreen> {
                                             Text(
                                               'Barcode: ${item.barcode}',
                                               style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                            ),
+                                          // Price-tier picker — only when the
+                                          // product has wholesale/discounted prices.
+                                          if (item.hasMultiplePriceTypes)
+                                            Padding(
+                                              padding: const EdgeInsets.only(top: 4),
+                                              child: Wrap(
+                                                spacing: 4,
+                                                runSpacing: 4,
+                                                children: [
+                                                  for (final tier in item.availablePriceTypes)
+                                                    ChoiceChip(
+                                                      label: Text(
+                                                        CartItem.labelFor(tier),
+                                                        style: const TextStyle(fontSize: 10),
+                                                      ),
+                                                      selected: item.priceType == tier,
+                                                      onSelected: (_) => _setPriceTier(index, tier),
+                                                      visualDensity: VisualDensity.compact,
+                                                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                                                      padding: EdgeInsets.zero,
+                                                    ),
+                                                ],
+                                              ),
                                             ),
                                         ],
                                       ),
@@ -1563,6 +1601,7 @@ class _CartTicket {
                   'product': i.product.toMap(),
                   'quantity': i.quantity,
                   'discount': i.discount,
+                  'price_type': i.priceType,
                 })
             .toList(),
         'voucher_id': voucherId,
@@ -1577,11 +1616,18 @@ class _CartTicket {
   static _CartTicket fromJson(Map<String, dynamic> json) {
     final t = _CartTicket(label: json['label'] ?? 'Cart');
     for (final i in (json['items'] as List? ?? [])) {
-      t.items.add(CartItem(
+      final item = CartItem(
         product: Product.fromMap((i['product'] as Map).cast<String, dynamic>()),
         quantity: (i['quantity'] as num?)?.toInt() ?? 1,
         discount: (i['discount'] as num?)?.toDouble() ?? 0,
-      ));
+        priceType: i['price_type'] ?? CartItem.priceTypeRetail,
+      );
+      // Guard: the product may have lost this tier's price since the cart
+      // was parked — fall back to retail rather than a dangling tier.
+      if (!item.availablePriceTypes.contains(item.priceType)) {
+        item.priceType = CartItem.priceTypeRetail;
+      }
+      t.items.add(item);
     }
     t.voucherId = json['voucher_id'];
     t.voucherCode = json['voucher_code'];

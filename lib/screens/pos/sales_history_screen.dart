@@ -207,7 +207,12 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Expanded(child: Text('${item['product_name']}', style: const TextStyle(fontSize: 13))),
+                          Expanded(child: Text(
+                            (item['price_type'] != null && item['price_type'] != 'retail')
+                                ? '${item['product_name']} (${item['price_type']})'
+                                : '${item['product_name']}',
+                            style: const TextStyle(fontSize: 13),
+                          )),
                           Text('x${item['quantity']}', style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
                           const SizedBox(width: 8),
                           Text('${widget.currencySymbol}${(item['total_price'] ?? 0).toStringAsFixed(2)}', style: const TextStyle(fontSize: 13)),

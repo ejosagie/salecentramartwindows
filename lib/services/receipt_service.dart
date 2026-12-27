@@ -94,14 +94,20 @@ class ReceiptService {
                 ],
               ),
               pw.Divider(),
-              ...items.map((item) => pw.Row(
+              ...items.map((item) {
+                final tier = item['price_type']?.toString();
+                final name = (tier != null && tier.isNotEmpty && tier != 'retail')
+                    ? '${item['product_name'] ?? ''} ($tier)'
+                    : '${item['product_name'] ?? ''}';
+                return pw.Row(
                 children: [
-                  pw.Expanded(flex: 3, child: pw.Text(item['product_name'] ?? '', style: _style(fontSize: 9))),
+                  pw.Expanded(flex: 3, child: pw.Text(name, style: _style(fontSize: 9))),
                   pw.Expanded(flex: 1, child: pw.Text('${item['quantity']}', style: _style(fontSize: 9), textAlign: pw.TextAlign.right)),
                   pw.Expanded(flex: 2, child: pw.Text('$currencySymbol${item['unit_price']}', style: _style(fontSize: 9), textAlign: pw.TextAlign.right)),
                   pw.Expanded(flex: 2, child: pw.Text('$currencySymbol${(item['quantity'] * item['unit_price'] - (item['discount'] ?? 0)).toStringAsFixed(2)}', style: _style(fontSize: 9), textAlign: pw.TextAlign.right)),
                 ],
-              )),
+                );
+              }),
               pw.Divider(),
               pw.SizedBox(height: 4),
               _row('Subtotal', '$currencySymbol${subtotal.toStringAsFixed(2)}'),
